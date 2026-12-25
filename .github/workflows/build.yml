@@ -7,7 +7,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o -j files.zip
+      - name: Dezarhiveaza
+        run: |
+          python3 - <<'PY'
+          import zipfile, glob, io, os, re
+          found, seen = [], []
+          def scan(src, name):
+              z = zipfile.ZipFile(src)
+              files = {os.path.basename(n): n for n in z.namelist() if not n.endswith('/')}
+              seen.append((name, list(files)))
+              if 'build.gradle' in files:
+                  v = re.search(r'versionCode (\d+)', z.read(files['build.gradle']).decode())
+                  found.append((int(v.group(1)) if v else 0, name, z, files))
+              for base, full in files.items():
+                  if base.lower().endswith('.zip'):
+                      scan(io.BytesIO(z.read(full)), name + ' > ' + base)
+          for f in glob.glob('*.zip'):
+              scan(f, f)
+          print(seen)
+          if not found:
+              raise SystemExit('Nicio arhiva nu contine aplicatia. Incarca files.zip din chat.')
+          v, name, z, files = max(found, key=lambda x: x[0])
+          print('Folosesc', name, 'versiunea', v)
+          for base, full in files.items():
+              open(base, 'wb').write(z.read(full))
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
